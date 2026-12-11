@@ -5,8 +5,8 @@ location    = "swedencentral"
 
 address_space = ["10.40.0.0/22"]
 
-app_sku        = "P2v3"
-instance_count = 3
+app_sku      = "P2v3"
+worker_count = 3
 
 enable_private_endpoints = true
 enable_zone_redundancy   = true
