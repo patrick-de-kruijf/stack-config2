@@ -1,0 +1,8 @@
+# Local
+.DS_Store
+
+# This repository holds values, not Terraform state or plans
+*.tfstate
+*.tfstate.*
+tfplan
+*.tfplan

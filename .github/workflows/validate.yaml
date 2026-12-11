@@ -1,0 +1,65 @@
+name: validate
+
+# Checks the values before anyone reads the plan: the pin is consistent, there is no Terraform
+# in this repository and every file validates against the schema of the pinned stack version.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  values:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: config
+
+      - name: One pinned version, in both places of every job
+        id: pin
+        working-directory: config
+        run: |
+          $workflow = Get-Content .github/workflows/deploy.yaml -Raw
+          $refs = @([regex]::Matches($workflow, 'deploy-stack\.yaml@(\S+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+          $versions = @([regex]::Matches($workflow, '(?m)^\s+stack_version:\s*(\S+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+          if ($refs.Count -ne 1 -or $versions.Count -ne 1 -or $refs[0] -ne $versions[0]) {
+              Write-Host "::error::The ref after @ and stack_version must be the same single version in every job."
+              exit 1
+          }
+          if ($refs[0] -in 'main', 'master') {
+              Write-Host "::error::Pin a version, never a branch like $($refs[0])."
+              exit 1
+          }
+          "version=$($refs[0])" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: No Terraform in a configuration repository
+        working-directory: config
+        run: |
+          $found = Get-ChildItem -Path . -Recurse -Filter '*.tf' -File |
+              Where-Object { $_.FullName -notmatch '[\\/]\.git[\\/]' }
+          if ($found) {
+              Write-Host "::error::A configuration repository holds values only. Resources belong in the stack."
+              exit 1
+          }
+
+      - name: Check out the pinned stack
+        uses: actions/checkout@v4
+        with:
+          repository: patrick-de-kruijf/stack-code
+          ref: ${{ steps.pin.outputs.version }}
+          path: stack
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate against the schema of the pinned version
+        run: |
+          pip install --quiet jsonschema
+          python stack/scripts/validate_config.py --schema stack/schemas/webapp.schema.json (Get-ChildItem config/*/webapp.tfvars).FullName
+          exit $LASTEXITCODE

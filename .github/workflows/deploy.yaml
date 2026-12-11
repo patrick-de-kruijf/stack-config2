@@ -1,0 +1,21 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+    paths: ["prd/**", ".github/workflows/deploy.yaml"]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  prd:
+    # One line pins the version of the platform pipeline. The same ref goes in stack_version.
+    uses: patrick-de-kruijf/stack-code/.github/workflows/deploy-stack.yaml@v1.4.1
+    with:
+      stack: webapp
+      environment: prd
+      stack_version: v1.4.1
+    secrets: inherit
